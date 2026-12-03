@@ -54,10 +54,68 @@ See [SPEC.md](./SPEC.md) for the full architecture diagram, database models, Web
 - **Proctor console** subscribes to exam-room deltas (`flag:new`, `session:status`, `exam:summary`) and renders a virtualised candidate grid.
 
 ## Local Setup
-*Setup commands will be updated as `server/` and `client/` packages are initialized.*
+
+### Prerequisites
+- Node.js 20 or newer
+- MongoDB running locally (default URI: `mongodb://127.0.0.1:27017/exam_proctoring`)
+- Redis running locally (default URI: `redis://127.0.0.1:6379`)
+
+For local Redis with Docker Desktop:
+
+```powershell
+docker run -d --name exam-redis -p 6379:6379 redis:7-alpine
+docker exec exam-redis redis-cli ping
+```
+
+The second command should print `PONG`. If the `exam-redis` container already exists, start it with `docker start exam-redis`.
+
+### Configure and run the backend
+
+In PowerShell:
+
+```powershell
+Copy-Item server\.env.example server\.env
+```
+
+Edit `server\.env`: set a private random `JWT_SECRET` of at least 32 characters and a private `SEED_PASSWORD`. Keep `.env` local; never commit it. The default MongoDB and Redis URLs work when those services are running on this computer.
+
+```powershell
+Set-Location server
+npm ci
+npm run dev
+```
+
+The API listens on `http://localhost:5001`. Check its health at `http://localhost:5001/health`; a healthy response reports MongoDB and Redis as connected.
+
+### Run the frontend
+
+In a second PowerShell window:
+
+```powershell
+Set-Location client
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite proxies `/api` and `/socket.io` to the backend on port `5001`.
+
+### Build and test
+
+Run these commands from the corresponding package directory:
+
+```powershell
+npm run build
+npm test
+```
+
+The backend also supports `npm run lint`.
+
+### Current implementation status
+
+The frontend UI, detector, shared backend foundation, and scoring helper modules are present. Backend auth, exam/session/admin, review/report, and live Socket.IO route wiring are still incomplete stubs; the seed script does not yet create demo accounts. A successful health check confirms the server and database connections, not that those unfinished features work end to end. Development mode uses a preview admin account in the UI; production builds do not enable that bypass.
 
 ## Test Credentials
-*Seeded demo credentials (one per role: `CANDIDATE`, `PROCTOR`, `ADMIN`) will be documented here once seeding is implemented.*
+No seeded test credentials are available yet; the seed script is not implemented.
 
 ## API Documentation
 Base URL: `/api/v1` — see [SPEC.md](./SPEC.md#6-rest-api-specification-apiv1) for the full endpoint table and response shapes.

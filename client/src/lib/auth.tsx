@@ -12,7 +12,7 @@ interface AuthContextValue {
   refreshMe: () => Promise<void>;
 }
 
-export const DEV_BYPASS_AUTH = true; // TODO: set to false once backend auth is connected
+export const DEV_BYPASS_AUTH = import.meta.env.DEV;
 
 const PREVIEW_USER: User = {
   _id: 'preview-user',
