@@ -12,13 +12,28 @@ interface AuthContextValue {
   refreshMe: () => Promise<void>;
 }
 
+export const DEV_BYPASS_AUTH = true; // TODO: set to false once backend auth is connected
+
+const PREVIEW_USER: User = {
+  _id: 'preview-user',
+  name: 'Preview User',
+  email: 'preview@local',
+  role: 'ADMIN',
+  isActive: true,
+};
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(DEV_BYPASS_AUTH ? PREVIEW_USER : null);
+  const [loading, setLoading] = useState(!DEV_BYPASS_AUTH);
 
   const refreshMe = useCallback(async () => {
+    if (DEV_BYPASS_AUTH) {
+      setUser(PREVIEW_USER);
+      setLoading(false);
+      return;
+    }
     try {
       const me = await api.get<User>('/auth/me');
       setUser(me);

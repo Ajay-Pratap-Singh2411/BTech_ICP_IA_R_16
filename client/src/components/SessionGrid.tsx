@@ -8,7 +8,7 @@ interface SessionGridProps {
   pulsingSessionIds: Set<string>;
 }
 
-const COLUMNS = 3;
+const COLUMNS = 4;
 
 export function SessionGrid({ sessions, pulsingSessionIds }: SessionGridProps) {
   const parentRef = useRef<HTMLDivElement | null>(null);
@@ -17,24 +17,20 @@ export function SessionGrid({ sessions, pulsingSessionIds }: SessionGridProps) {
   const rowVirtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 118,
+    estimateSize: () => 104,
     overscan: 4,
   });
 
   if (sessions.length === 0) {
     return (
-      <div className="bg-[#1E293B] border border-[#334155] rounded-lg p-8 text-center text-sm text-[#94A3B8]">
-        No candidate sessions have started for this exam yet.
+      <div className="bg-[#161F33] border border-[#273249] rounded-lg p-8 text-center text-xs text-[#94A3B8]">
+        No matching candidate sessions found.
       </div>
     );
   }
 
   return (
-    <div
-      ref={parentRef}
-      className="h-[540px] overflow-auto pr-1"
-      aria-label="Live candidate session grid"
-    >
+    <div ref={parentRef} className="h-[460px] overflow-auto pr-1" aria-label="Live candidate session grid">
       <div
         style={{
           height: `${rowVirtualizer.getTotalSize()}px`,
@@ -56,7 +52,7 @@ export function SessionGrid({ sessions, pulsingSessionIds }: SessionGridProps) {
                 width: '100%',
                 transform: `translateY(${virtualRow.start}px)`,
               }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pb-3"
+              className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 pb-3"
             >
               {rowItems.map((session) => (
                 <SessionTile

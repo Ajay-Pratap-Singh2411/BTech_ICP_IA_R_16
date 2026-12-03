@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Shield } from 'lucide-react';
 import { z } from 'zod';
 import { ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -48,63 +48,68 @@ export default function LoginPage() {
   };
 
   return (
-    <div data-proctor="1" className="min-h-screen bg-[#0F172A] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#1E293B] border border-[#334155] rounded-lg p-6 space-y-5">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-6 h-6 text-[#6366F1]" />
-          <h1 className="text-lg font-semibold text-[#E2E8F0]">Sign in to ProctorGrid</h1>
+    <div data-proctor="1" className="min-h-screen bg-[#0B1120] flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-[#161F33] border border-[#273249] rounded-xl p-6 space-y-5">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Shield className="w-5 h-5 text-[#E2E8F0]" />
+            <h1 className="text-base font-semibold text-[#E2E8F0]">Overlay Proctor</h1>
+          </div>
+          <p className="text-xs text-[#94A3B8]">Sign in to continue</p>
         </div>
 
-        {serverError && (
-          <div role="alert" className="p-3 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 text-xs text-[#EF4444]">
-            {serverError}
-          </div>
-        )}
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5" noValidate>
           <div>
-            <label htmlFor="email" className="block text-xs font-medium text-[#E2E8F0] mb-1">
+            <label htmlFor="email" className="block text-[11px] font-medium text-[#94A3B8] mb-1">
               Email
             </label>
             <input
               id="email"
               type="email"
               autoComplete="email"
+              placeholder="proctor@demo.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-[#0F172A] border border-[#334155] rounded px-3 py-2 text-sm text-[#E2E8F0]"
+              className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0] placeholder:text-[#64748B]"
             />
-            {fieldErrors.email && <p className="mt-1 text-xs text-[#EF4444]">{fieldErrors.email}</p>}
+            {fieldErrors.email && <p className="mt-1 text-[11px] text-[#EF4444]">{fieldErrors.email}</p>}
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-xs font-medium text-[#E2E8F0] mb-1">
+            <label htmlFor="password" className="block text-[11px] font-medium text-[#94A3B8] mb-1">
               Password
             </label>
             <input
               id="password"
               type="password"
               autoComplete="current-password"
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-[#0F172A] border border-[#334155] rounded px-3 py-2 text-sm text-[#E2E8F0]"
+              className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0] placeholder:text-[#64748B]"
             />
-            {fieldErrors.password && <p className="mt-1 text-xs text-[#EF4444]">{fieldErrors.password}</p>}
+            {fieldErrors.password && <p className="mt-1 text-[11px] text-[#EF4444]">{fieldErrors.password}</p>}
           </div>
+
+          {serverError && (
+            <div role="alert" className="flex items-center gap-1.5 text-[11px] text-[#EF4444]">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{serverError}</span>
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2 rounded bg-[#6366F1] text-white text-sm font-medium hover:bg-[#5558E3] disabled:opacity-50"
+            className="w-full py-2 rounded-md bg-[#6366F1] text-white text-xs font-medium hover:bg-[#5558E3] disabled:opacity-50"
           >
-            {submitting ? 'Signing in...' : 'Sign in'}
+            {submitting ? 'Logging in...' : 'Log in'}
           </button>
         </form>
 
-        <p className="text-xs text-[#94A3B8] text-center">
-          Candidate without an account?{' '}
-          <Link to="/register" className="text-[#6366F1] hover:underline">
-            Register
+        <p className="text-[11px] text-[#6366F1]">
+          <Link to="/register" className="hover:underline">
+            New candidate? Register
           </Link>
         </p>
       </div>

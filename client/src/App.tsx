@@ -11,6 +11,7 @@ const ExamPage = lazy(() => import('./pages/candidate/ExamPage'));
 const ConsolePage = lazy(() => import('./pages/proctor/ConsolePage'));
 const SessionDrilldownPage = lazy(() => import('./pages/proctor/SessionDrilldownPage'));
 const ExamsAdminPage = lazy(() => import('./pages/admin/ExamsAdminPage'));
+const UsersPage = lazy(() => import('./pages/admin/UsersPage'));
 const FingerprintsPage = lazy(() => import('./pages/admin/FingerprintsPage'));
 const ReportPage = lazy(() => import('./pages/reports/ReportPage'));
 
@@ -84,6 +85,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
                   <ExamsAdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/users"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <UsersPage />
                 </ProtectedRoute>
               }
             />

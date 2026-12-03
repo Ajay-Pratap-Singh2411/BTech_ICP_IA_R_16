@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ShieldAlert, ShieldCheck, Clock, CheckCircle2 } from 'lucide-react';
-import { Layout } from '../../components/Layout';
+import { Check, CheckCircle2, Circle } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
+import { DEV_BYPASS_AUTH } from '../../lib/auth';
+import { PREVIEW_EXAMS } from '../../lib/previewData';
 import { startDetector, type DetectorHandle } from '../../detector';
 import { connectSocket, disconnectSocket } from '../../realtime/socket';
 import type { Exam } from '../../types';
@@ -18,6 +19,12 @@ const SAMPLE_QUESTIONS = [
   {
     id: 'q2',
     type: 'mcq' as const,
+    prompt: 'Which normal form removes transitive dependencies?',
+    options: ['First normal form', 'Second normal form', 'Third normal form', 'Fourth normal form'],
+  },
+  {
+    id: 'q3',
+    type: 'mcq' as const,
     prompt: 'Why should raw DOM mutation signals be batched before emitting over WebSocket?',
     options: [
       'To reduce client CPU and server/network load at scale',
@@ -27,7 +34,13 @@ const SAMPLE_QUESTIONS = [
     ],
   },
   {
-    id: 'q3',
+    id: 'q4',
+    type: 'mcq' as const,
+    prompt: 'Where should live signal counters and sliding windows be stored for 500 concurrent users?',
+    options: ['In-memory Redis', 'LocalStorage', 'Full DOM snapshots in MongoDB', 'URL query parameters'],
+  },
+  {
+    id: 'q5',
     type: 'text' as const,
     prompt: 'Briefly explain why a single window.blur event should not immediately raise a HIGH flag.',
   },
@@ -38,10 +51,12 @@ export default function ExamPage() {
   const navigate = useNavigate();
 
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
   const [starting, setStarting] = useState(false);
   const [ending, setEnding] = useState(false);
   const [startError, setStartError] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [currentIdx, setCurrentIdx] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [remainingSec, setRemainingSec] = useState<number>(3600);
 
@@ -49,7 +64,16 @@ export default function ExamPage() {
 
   const { data: exam, isLoading, isError, error } = useQuery({
     queryKey: ['exam', examId],
-    queryFn: () => api.get<Exam>(`/exams/${examId}`),
+    queryFn: async () => {
+      try {
+        return await api.get<Exam>(`/exams/${examId}`);
+      } catch (err) {
+        if (DEV_BYPASS_AUTH) {
+          return PREVIEW_EXAMS.find((e) => e._id === examId) || PREVIEW_EXAMS[0];
+        }
+        throw err;
+      }
+    },
     enabled: Boolean(examId),
   });
 
@@ -76,18 +100,31 @@ export default function ExamPage() {
     setStarting(true);
 
     try {
-      const res = await api.post<{ sessionId: string; wsToken: string }>(`/exams/${examId}/sessions`, {
-        userAgent: navigator.userAgent,
-        screen: { width: window.screen.width, height: window.screen.height },
-      });
+      let activeSessionId = `preview-session-${examId}`;
+      let wsToken = '';
 
-      setSessionId(res.sessionId);
+      try {
+        const res = await api.post<{ sessionId: string; wsToken: string }>(`/exams/${examId}/sessions`, {
+          userAgent: navigator.userAgent,
+          screen: { width: window.screen.width, height: window.screen.height },
+        });
+        activeSessionId = res.sessionId;
+        wsToken = res.wsToken;
+      } catch (err) {
+        if (!DEV_BYPASS_AUTH) throw err;
+      }
 
-      const socket = connectSocket(res.wsToken);
-      socket.emit('session:join', { sessionId: res.sessionId, token: res.wsToken });
+      setSessionId(activeSessionId);
+
+      const socket = connectSocket(wsToken || undefined);
+      socket.on('connect', () => setWsConnected(true));
+      socket.on('disconnect', () => setWsConnected(false));
+      if (wsToken) {
+        socket.emit('session:join', { sessionId: activeSessionId, token: wsToken });
+      }
 
       detectorRef.current = startDetector({
-        sessionId: res.sessionId,
+        sessionId: activeSessionId,
         socket,
         config: { flushIntervalMs: 2500, scanIntervalMs: 3000 },
       });
@@ -115,7 +152,9 @@ export default function ExamPage() {
     setEnding(true);
     try {
       await detectorRef.current?.stop();
-      await api.post(`/sessions/${sessionId}/end`);
+      if (!DEV_BYPASS_AUTH) {
+        await api.post(`/sessions/${sessionId}/end`);
+      }
       disconnectSocket();
       setSubmitted(true);
     } catch (err) {
@@ -131,46 +170,66 @@ export default function ExamPage() {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  return (
-    <Layout>
-      {isLoading && (
-        <div className="h-48 rounded-lg bg-[#1E293B] border border-[#334155] animate-pulse" />
-      )}
+  const currentQuestion = SAMPLE_QUESTIONS[currentIdx];
 
-      {isError && (
-        <div className="bg-[#1E293B] border border-[#EF4444]/40 rounded-lg p-6 text-sm text-[#EF4444]">
-          {(error as Error).message}
+  if (isLoading) {
+    return (
+      <div data-proctor="1" className="min-h-screen bg-[#0B1120] p-6">
+        <div className="max-w-4xl mx-auto h-48 rounded-lg bg-[#161F33] border border-[#273249] animate-pulse" />
+      </div>
+    );
+  }
+
+  if (isError || !exam) {
+    return (
+      <div data-proctor="1" className="min-h-screen bg-[#0B1120] p-6 flex items-center justify-center">
+        <div className="bg-[#161F33] border border-[#EF4444]/40 rounded-lg p-6 text-sm text-[#EF4444]">
+          {(error as Error)?.message || 'Exam not found'}
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {submitted && (
-        <div className="max-w-lg mx-auto bg-[#1E293B] border border-[#334155] rounded-lg p-6 text-center space-y-4">
+  if (submitted) {
+    return (
+      <div data-proctor="1" className="min-h-screen bg-[#0B1120] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-[#161F33] border border-[#273249] rounded-xl p-6 text-center space-y-4">
           <CheckCircle2 className="w-10 h-10 text-[#22C55E] mx-auto" />
-          <h1 className="text-lg font-semibold text-[#E2E8F0]">Exam Session Ended</h1>
-          <p className="text-sm text-[#94A3B8]">Your responses and session completion have been recorded.</p>
+          <h1 className="text-base font-semibold text-[#E2E8F0]">Exam submitted</h1>
+          <p className="text-xs text-[#94A3B8]">Your responses and session completion have been recorded.</p>
           <button
             type="button"
             onClick={() => navigate('/candidate/exams')}
-            className="px-4 py-2 rounded bg-[#6366F1] text-white text-sm font-medium"
+            className="px-4 py-2 rounded-md bg-[#6366F1] text-white text-xs font-medium"
           >
-            Back to My Exams
+            Back to My exams
           </button>
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {!isLoading && !isError && exam && !submitted && !sessionId && (
-        <div className="max-w-2xl mx-auto bg-[#1E293B] border border-[#334155] rounded-lg p-6 space-y-5">
-          <h1 className="text-xl font-semibold text-[#E2E8F0]">{exam.title}</h1>
+  if (!sessionId) {
+    return (
+      <div data-proctor="1" className="min-h-screen bg-[#0B1120] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-[#161F33] border border-[#273249] rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#22C55E]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E]" />
+            <span>Integrity monitoring is active</span>
+          </div>
 
-          <div className="bg-[#0F172A] border border-[#3B82F6]/40 rounded-lg p-4 flex gap-3">
-            <ShieldAlert className="w-5 h-5 text-[#3B82F6] shrink-0 mt-0.5" />
-            <div className="space-y-1 text-sm">
-              <p className="font-medium text-[#E2E8F0]">Integrity monitoring is active</p>
-              <p className="text-xs text-[#94A3B8]">
-                This exam monitors in-page overlay extensions and focus metadata only. No keystrokes,
-                form text, screenshots, or webcam feeds are captured.
-              </p>
-            </div>
+          <p className="text-xs text-[#94A3B8]">
+            {exam.title} · {Math.max(Math.round((new Date(exam.endAt).getTime() - new Date(exam.startAt).getTime()) / 60000), 1)} minutes
+          </p>
+
+          <div className="space-y-2.5 text-xs text-[#CBD5E1] leading-relaxed">
+            <p>
+              We collect: injected page elements, extension fingerprints, window focus and tab visibility, and the length of large pastes.
+            </p>
+            <p>
+              We never collect: keystrokes, pasted text, screenshots, webcam or screen recording.
+            </p>
+            <p className="text-[#94A3B8]">Flags are reviewed by a human proctor.</p>
           </div>
 
           {startError && (
@@ -179,86 +238,158 @@ export default function ExamPage() {
             </p>
           )}
 
-          <button
-            type="button"
-            disabled={starting}
-            onClick={() => void handleStartExam()}
-            className="w-full py-2.5 rounded bg-[#6366F1] text-white text-sm font-medium hover:bg-[#5558E3] disabled:opacity-50"
-          >
-            {starting ? 'Starting monitored session...' : 'Acknowledge & Start Exam'}
-          </button>
+          <div className="flex items-center gap-2.5 pt-2">
+            <button
+              type="button"
+              disabled={starting}
+              onClick={() => void handleStartExam()}
+              className="px-4 py-2 rounded-md bg-[#6366F1] text-white text-xs font-medium hover:bg-[#5558E3] disabled:opacity-50"
+            >
+              {starting ? 'Starting...' : 'Start exam'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/candidate/exams')}
+              className="px-4 py-2 rounded-md border border-[#334155] text-xs font-medium text-[#E2E8F0] hover:bg-[#1E293B]"
+            >
+              Go back
+            </button>
+          </div>
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {!isLoading && !isError && exam && !submitted && sessionId && (
-        <div className="space-y-5">
-          <div className="bg-[#1E293B] border border-[#334155] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-base font-semibold text-[#E2E8F0]">{exam.title}</h1>
-              <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#22C55E]">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Integrity monitoring active (metadata only)
-              </span>
+  return (
+    <div data-proctor="1" className="min-h-screen bg-[#0B1120] text-[#E2E8F0] flex flex-col">
+      <header className="border-b border-[#1E293B] bg-[#161F33]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-sm font-semibold text-[#E2E8F0]">{exam.title}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#22C55E]/15 border border-[#22C55E]/40 text-[11px] font-medium text-[#22C55E]">
+              <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+              Integrity monitoring active
+            </span>
+            <span className="text-xs font-medium text-[#22C55E]">
+              {wsConnected || DEV_BYPASS_AUTH ? 'Connected' : 'Reconnecting'}
+            </span>
+            <span className="font-mono text-sm font-semibold text-[#E2E8F0]">{formatTimer(remainingSec)}</span>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+        {startError && (
+          <p role="alert" className="mb-4 text-xs text-[#EF4444]">
+            {startError}
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-5 items-start">
+          <aside className="hidden md:block bg-[#161F33] border border-[#273249] rounded-lg p-4 space-y-2">
+            <h2 className="text-xs font-medium text-[#94A3B8] mb-2">Questions</h2>
+            {SAMPLE_QUESTIONS.map((q, idx) => {
+              const answered = Boolean(answers[q.id]);
+              const isCurrent = idx === currentIdx;
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setCurrentIdx(idx)}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs text-left ${
+                    isCurrent ? 'text-[#E2E8F0] font-medium bg-[#1E293B]' : 'text-[#94A3B8] hover:text-[#E2E8F0]'
+                  }`}
+                >
+                  {answered ? (
+                    <Check className="w-3.5 h-3.5 text-[#22C55E]" />
+                  ) : isCurrent ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#E2E8F0] mx-1" />
+                  ) : (
+                    <Circle className="w-3 h-3 text-[#64748B]" />
+                  )}
+                  <span>Question {idx + 1}</span>
+                </button>
+              );
+            })}
+          </aside>
+
+          <section className="md:col-span-3 bg-[#161F33] border border-[#273249] rounded-lg p-5 sm:p-6 space-y-5">
+            <div className="space-y-1.5">
+              <p className="text-xs text-[#94A3B8]">
+                Question {currentIdx + 1} of {SAMPLE_QUESTIONS.length} ·{' '}
+                {currentQuestion.type === 'mcq' ? 'Multiple choice' : 'Short answer'}
+              </p>
+              <h2 className="text-sm sm:text-base font-semibold text-[#E2E8F0]">{currentQuestion.prompt}</h2>
             </div>
 
-            <div className="flex items-center gap-4">
-              <span className="inline-flex items-center gap-1.5 font-mono text-sm text-[#E2E8F0]">
-                <Clock className="w-4 h-4 text-[#94A3B8]" />
-                {formatTimer(remainingSec)}
-              </span>
+            {currentQuestion.type === 'mcq' && currentQuestion.options ? (
+              <div className="space-y-2.5">
+                {currentQuestion.options.map((opt) => {
+                  const selected = answers[currentQuestion.id] === opt;
+                  return (
+                    <label
+                      key={opt}
+                      className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-xs sm:text-sm cursor-pointer transition-colors ${
+                        selected
+                          ? 'border-[#6366F1] bg-[#1E293B]/80 text-[#E2E8F0]'
+                          : 'border-[#273249] bg-[#0B1120]/40 text-[#CBD5E1] hover:border-[#334155]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name={currentQuestion.id}
+                        checked={selected}
+                        onChange={() => setAnswers((prev) => ({ ...prev, [currentQuestion.id]: opt }))}
+                        className="accent-[#6366F1]"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <textarea
+                rows={4}
+                value={answers[currentQuestion.id] || ''}
+                onChange={(e) => setAnswers((prev) => ({ ...prev, [currentQuestion.id]: e.target.value }))}
+                placeholder="Write your answer..."
+                className="w-full bg-[#0B1120] border border-[#273249] rounded-lg p-3 text-sm text-[#E2E8F0]"
+              />
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2">
               <button
                 type="button"
-                disabled={ending}
-                onClick={() => void handleEndExam()}
-                className="px-4 py-1.5 rounded bg-[#6366F1] text-white text-xs font-medium hover:bg-[#5558E3] disabled:opacity-50"
+                disabled={currentIdx === 0}
+                onClick={() => setCurrentIdx((i) => Math.max(i - 1, 0))}
+                className="px-4 py-2 rounded-md border border-[#334155] text-xs font-medium text-[#E2E8F0] hover:bg-[#1E293B] disabled:opacity-40"
               >
-                {ending ? 'Submitting...' : 'Submit & End'}
+                Previous
               </button>
-            </div>
-          </div>
 
-          {startError && (
-            <p role="alert" className="text-xs text-[#EF4444]">
-              {startError}
-            </p>
-          )}
-
-          <div className="space-y-4">
-            {SAMPLE_QUESTIONS.map((q, idx) => (
-              <div key={q.id} className="bg-[#1E293B] border border-[#334155] rounded-lg p-5 space-y-3">
-                <p className="text-sm font-medium text-[#E2E8F0]">
-                  {idx + 1}. {q.prompt}
-                </p>
-
-                {q.type === 'mcq' && q.options ? (
-                  <div className="space-y-2">
-                    {q.options.map((opt) => (
-                      <label key={opt} className="flex items-center gap-2.5 text-sm text-[#E2E8F0] cursor-pointer">
-                        <input
-                          type="radio"
-                          name={q.id}
-                          checked={answers[q.id] === opt}
-                          onChange={() => setAnswers((prev) => ({ ...prev, [q.id]: opt }))}
-                          className="accent-[#6366F1]"
-                        />
-                        <span>{opt}</span>
-                      </label>
-                    ))}
-                  </div>
-                ) : (
-                  <textarea
-                    rows={3}
-                    value={answers[q.id] || ''}
-                    onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                    placeholder="Type your answer..."
-                    className="w-full bg-[#0F172A] border border-[#334155] rounded p-3 text-sm text-[#E2E8F0]"
-                  />
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                {currentIdx < SAMPLE_QUESTIONS.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentIdx((i) => Math.min(i + 1, SAMPLE_QUESTIONS.length - 1))}
+                    className="px-4 py-2 rounded-md bg-[#6366F1] sm:bg-[#1E293B] sm:border sm:border-[#334155] text-xs font-medium text-[#E2E8F0]"
+                  >
+                    Next
+                  </button>
                 )}
+                <button
+                  type="button"
+                  disabled={ending}
+                  onClick={() => void handleEndExam()}
+                  className="px-4 py-2 rounded-md bg-[#6366F1] text-white text-xs font-medium hover:bg-[#5558E3] disabled:opacity-50"
+                >
+                  {ending ? 'Submitting...' : 'Submit exam'}
+                </button>
               </div>
-            ))}
-          </div>
+            </div>
+          </section>
         </div>
-      )}
-    </Layout>
+      </main>
+    </div>
   );
 }
