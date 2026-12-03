@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ShieldAlert, ShieldCheck, Clock, CheckCircle2 } from 'lucide-react';
 import { Layout } from '../../components/Layout';
 import { api, ApiError } from '../../lib/api';
-import { startDetector, type DetectorHandle, type DetectorSignal } from '../../detector';
+import { startDetector, type DetectorHandle } from '../../detector';
 import { connectSocket, disconnectSocket } from '../../realtime/socket';
 import type { Exam } from '../../types';
 
@@ -86,19 +86,10 @@ export default function ExamPage() {
       const socket = connectSocket(res.wsToken);
       socket.emit('session:join', { sessionId: res.sessionId, token: res.wsToken });
 
-      const emitBatch = async (signals: DetectorSignal[]) => {
-        if (socket.connected) {
-          socket.emit('signals:batch', { sessionId: res.sessionId, signals });
-        } else {
-          await api.post(`/sessions/${res.sessionId}/signals`, { signals });
-        }
-      };
-
       detectorRef.current = startDetector({
         sessionId: res.sessionId,
-        emitBatch,
-        flushIntervalMs: 2500,
-        scanIntervalMs: 3000,
+        socket,
+        config: { flushIntervalMs: 2500, scanIntervalMs: 3000 },
       });
     } catch (err) {
       setStartError(err instanceof ApiError ? err.message : 'Could not start exam session');

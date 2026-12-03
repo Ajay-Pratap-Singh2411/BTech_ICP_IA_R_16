@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Detector manual test page</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f8fafc; }
+    button { margin: 2px; padding: 6px 10px; }
+    #log { background: #0f172a; color: #e2e8f0; font: 12px/1.5 monospace; padding: 8px; height: 260px; overflow: auto; white-space: pre-wrap; }
+    .row { margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <!-- Everything in this panel is "our app": it is tagged and must never be flagged. -->
+  <div id="panel" data-proctor="1">
+    <h3>Detector manual test page</h3>
+    <div class="row">
+      <button id="start">Start detector</button>
+      <button id="stop">Stop detector</button>
+      <label><input type="checkbox" id="offline" /> simulate socket disconnected</label>
+      <span id="state"></span>
+    </div>
+    <div class="row">
+      <button id="t1">1 Insert large fixed overlay (observer)</button>
+      <button id="t2">2 Hidden then revealed overlay (scanner, wait up to 5 s)</button>
+      <button id="t3">3 Insert demo fingerprint element</button>
+      <button id="t4">4 Fire synthetic blur</button>
+      <button id="t5">5 Insert overlay inside data-proctor (must be ignored)</button>
+      <button id="t6">6 Insert 10 overlays at once (one batch)</button>
+      <button id="clear">Clear test nodes</button>
+    </div>
+    <p>4 (real): click the address bar / another window, or switch tabs. Batches are logged below.</p>
+    <div id="log"></div>
+  </div>
+</body>
+<script type="module" src="./testPage.ts"></script>
+</html>
