@@ -18,6 +18,7 @@ npm-debug.log*
 
 # Test & coverage
 coverage/
+.tsupgrader/
 playwright-report/
 test-results/
 
