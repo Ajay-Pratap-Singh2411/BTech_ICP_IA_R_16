@@ -1,4 +1,4 @@
-import { model, models, Schema } from "mongoose";
+import { model, models, Schema, type InferSchemaType, type Model } from "mongoose";
 import type { ExamSensitivity } from "../shared/types";
 
 const thresholdSchema = new Schema(
@@ -11,4 +11,5 @@ const thresholdSchema = new Schema(
   { timestamps: true },
 );
 
-export const Threshold = models.Threshold || model("Threshold", thresholdSchema);
+type ThresholdDocument = InferSchemaType<typeof thresholdSchema>;
+export const Threshold = (models.Threshold as Model<ThresholdDocument>) || model<ThresholdDocument>("Threshold", thresholdSchema);

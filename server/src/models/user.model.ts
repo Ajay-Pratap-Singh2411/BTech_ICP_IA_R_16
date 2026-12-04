@@ -1,4 +1,4 @@
-import { model, models, Schema, type InferSchemaType } from "mongoose";
+import { model, models, Schema, type InferSchemaType, type Model } from "mongoose";
 import type { UserRole } from "../shared/types";
 
 const userSchema = new Schema(
@@ -13,4 +13,4 @@ const userSchema = new Schema(
 );
 
 export type UserDocument = InferSchemaType<typeof userSchema>;
-export const User = models.User || model("User", userSchema);
+export const User = (models.User as Model<UserDocument>) || model<UserDocument>("User", userSchema);

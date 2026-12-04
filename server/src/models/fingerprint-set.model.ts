@@ -1,4 +1,4 @@
-import { model, models, Schema } from "mongoose";
+import { model, models, Schema, type InferSchemaType, type Model } from "mongoose";
 
 const fingerprintSetSchema = new Schema(
   {
@@ -8,4 +8,7 @@ const fingerprintSetSchema = new Schema(
   { timestamps: true },
 );
 
-export const FingerprintSet = models.FingerprintSet || model("FingerprintSet", fingerprintSetSchema);
+type FingerprintSetDocument = InferSchemaType<typeof fingerprintSetSchema>;
+export const FingerprintSet =
+  (models.FingerprintSet as Model<FingerprintSetDocument>) ||
+  model<FingerprintSetDocument>("FingerprintSet", fingerprintSetSchema);

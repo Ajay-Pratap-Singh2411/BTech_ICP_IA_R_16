@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "seed": "tsx src/seed/index.ts",
-    "test": "node --import tsx --test src/__tests__/health.test.ts src/scoring/scoreSignals.test.ts src/redis/redisScoring.test.ts src/realtime/realtimeCore.test.ts",
+    "test": "node --import tsx --test src/__tests__/health.test.ts src/__tests__/authorization.test.ts src/scoring/scoreSignals.test.ts src/redis/redisScoring.test.ts src/realtime/realtimeCore.test.ts",
     "lint": "eslint src --ext .ts"
   },
   "dependencies": {

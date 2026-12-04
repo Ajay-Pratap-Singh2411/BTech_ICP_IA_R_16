@@ -3,48 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Check, CheckCircle2, Circle } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
-import { DEV_BYPASS_AUTH } from '../../lib/auth';
-import { PREVIEW_EXAMS } from '../../lib/previewData';
 import { startDetector, type DetectorHandle } from '../../detector';
 import { connectSocket, disconnectSocket } from '../../realtime/socket';
 import type { Exam } from '../../types';
-
-const SAMPLE_QUESTIONS = [
-  {
-    id: 'q1',
-    type: 'mcq' as const,
-    prompt: 'Which HTTP status code indicates an authenticated user lacks permission for a resource?',
-    options: ['401 Unauthorized', '403 Forbidden', '404 Not Found', '409 Conflict'],
-  },
-  {
-    id: 'q2',
-    type: 'mcq' as const,
-    prompt: 'Which normal form removes transitive dependencies?',
-    options: ['First normal form', 'Second normal form', 'Third normal form', 'Fourth normal form'],
-  },
-  {
-    id: 'q3',
-    type: 'mcq' as const,
-    prompt: 'Why should raw DOM mutation signals be batched before emitting over WebSocket?',
-    options: [
-      'To reduce client CPU and server/network load at scale',
-      'Because browsers block single WebSocket messages',
-      'To store full HTML snapshots in MongoDB',
-      'To disable MutationObserver',
-    ],
-  },
-  {
-    id: 'q4',
-    type: 'mcq' as const,
-    prompt: 'Where should live signal counters and sliding windows be stored for 500 concurrent users?',
-    options: ['In-memory Redis', 'LocalStorage', 'Full DOM snapshots in MongoDB', 'URL query parameters'],
-  },
-  {
-    id: 'q5',
-    type: 'text' as const,
-    prompt: 'Briefly explain why a single window.blur event should not immediately raise a HIGH flag.',
-  },
-];
 
 export default function ExamPage() {
   const { examId } = useParams<{ examId: string }>();
@@ -64,16 +25,7 @@ export default function ExamPage() {
 
   const { data: exam, isLoading, isError, error } = useQuery({
     queryKey: ['exam', examId],
-    queryFn: async () => {
-      try {
-        return await api.get<Exam>(`/exams/${examId}`);
-      } catch (err) {
-        if (DEV_BYPASS_AUTH) {
-          return PREVIEW_EXAMS.find((e) => e._id === examId) || PREVIEW_EXAMS[0];
-        }
-        throw err;
-      }
-    },
+    queryFn: () => api.get<Exam>(`/exams/${examId}`),
     enabled: Boolean(examId),
   });
 
@@ -100,19 +52,24 @@ export default function ExamPage() {
     setStarting(true);
 
     try {
-      let activeSessionId = `preview-session-${examId}`;
-      let wsToken = '';
-
-      try {
-        const res = await api.post<{ sessionId: string; wsToken: string }>(`/exams/${examId}/sessions`, {
-          userAgent: navigator.userAgent,
-          screen: { width: window.screen.width, height: window.screen.height },
-        });
-        activeSessionId = res.sessionId;
-        wsToken = res.wsToken;
-      } catch (err) {
-        if (!DEV_BYPASS_AUTH) throw err;
-      }
+      const res = await api.post<{
+        sessionId: string;
+        wsToken: string;
+        fingerprints: Array<{
+          id: string;
+          name: string;
+          tool: string;
+          matcherType: 'SELECTOR' | 'IFRAME_SRC' | 'GLOBAL_VAR';
+          matcher: string;
+          weight: number;
+          severity: 'LOW' | 'MED' | 'HIGH';
+        }>;
+      }>(`/exams/${examId}/sessions`, {
+        userAgent: navigator.userAgent,
+        screen: { width: window.screen.width, height: window.screen.height },
+      });
+      const activeSessionId = res.sessionId;
+      const wsToken = res.wsToken;
 
       setSessionId(activeSessionId);
 
@@ -127,6 +84,11 @@ export default function ExamPage() {
         sessionId: activeSessionId,
         socket,
         config: { flushIntervalMs: 2500, scanIntervalMs: 3000 },
+        fingerprints: res.fingerprints.map((fingerprint) => ({
+          ...fingerprint,
+          isActive: true,
+          source: 'admin',
+        })),
       });
     } catch (err) {
       setStartError(err instanceof ApiError ? err.message : 'Could not start exam session');
@@ -152,9 +114,9 @@ export default function ExamPage() {
     setEnding(true);
     try {
       await detectorRef.current?.stop();
-      if (!DEV_BYPASS_AUTH) {
-        await api.post(`/sessions/${sessionId}/end`);
-      }
+      await api.post(`/sessions/${sessionId}/end`, {
+        answers: Object.entries(answers).map(([questionId, value]) => ({ questionId, value })),
+      });
       disconnectSocket();
       setSubmitted(true);
     } catch (err) {
@@ -170,7 +132,14 @@ export default function ExamPage() {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  const currentQuestion = SAMPLE_QUESTIONS[currentIdx];
+  const questions = exam?.questions ?? [];
+  const currentQuestion = questions[currentIdx];
+
+  useEffect(() => {
+    if (sessionId && remainingSec === 0 && !submitted && !ending) {
+      void handleEndExam();
+    }
+  }, [sessionId, remainingSec, submitted, ending]);
 
   if (isLoading) {
     return (
@@ -271,7 +240,7 @@ export default function ExamPage() {
               Integrity monitoring active
             </span>
             <span className="text-xs font-medium text-[#22C55E]">
-              {wsConnected || DEV_BYPASS_AUTH ? 'Connected' : 'Reconnecting'}
+              {wsConnected ? 'Connected' : 'Reconnecting'}
             </span>
             <span className="font-mono text-sm font-semibold text-[#E2E8F0]">{formatTimer(remainingSec)}</span>
           </div>
@@ -285,10 +254,15 @@ export default function ExamPage() {
           </p>
         )}
 
+        {questions.length === 0 ? (
+          <div className="rounded-lg border border-[#F59E0B]/40 bg-[#161F33] p-5 text-xs text-[#F59E0B]">
+            This exam has no questions yet. Contact your administrator.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-5 items-start">
           <aside className="hidden md:block bg-[#161F33] border border-[#273249] rounded-lg p-4 space-y-2">
             <h2 className="text-xs font-medium text-[#94A3B8] mb-2">Questions</h2>
-            {SAMPLE_QUESTIONS.map((q, idx) => {
+            {questions.map((q, idx) => {
               const answered = Boolean(answers[q.id]);
               const isCurrent = idx === currentIdx;
               return (
@@ -316,13 +290,13 @@ export default function ExamPage() {
           <section className="md:col-span-3 bg-[#161F33] border border-[#273249] rounded-lg p-5 sm:p-6 space-y-5">
             <div className="space-y-1.5">
               <p className="text-xs text-[#94A3B8]">
-                Question {currentIdx + 1} of {SAMPLE_QUESTIONS.length} ·{' '}
-                {currentQuestion.type === 'mcq' ? 'Multiple choice' : 'Short answer'}
+                Question {currentIdx + 1} of {questions.length} ·{' '}
+                {currentQuestion.type === 'MCQ' ? 'Multiple choice' : 'Short answer'}
               </p>
               <h2 className="text-sm sm:text-base font-semibold text-[#E2E8F0]">{currentQuestion.prompt}</h2>
             </div>
 
-            {currentQuestion.type === 'mcq' && currentQuestion.options ? (
+            {currentQuestion.type === 'MCQ' ? (
               <div className="space-y-2.5">
                 {currentQuestion.options.map((opt) => {
                   const selected = answers[currentQuestion.id] === opt;
@@ -368,10 +342,10 @@ export default function ExamPage() {
               </button>
 
               <div className="flex flex-col sm:flex-row gap-2.5">
-                {currentIdx < SAMPLE_QUESTIONS.length - 1 && (
+                {currentIdx < questions.length - 1 && (
                   <button
                     type="button"
-                    onClick={() => setCurrentIdx((i) => Math.min(i + 1, SAMPLE_QUESTIONS.length - 1))}
+                    onClick={() => setCurrentIdx((i) => Math.min(i + 1, questions.length - 1))}
                     className="px-4 py-2 rounded-md bg-[#6366F1] sm:bg-[#1E293B] sm:border sm:border-[#334155] text-xs font-medium text-[#E2E8F0]"
                   >
                     Next
@@ -389,6 +363,7 @@ export default function ExamPage() {
             </div>
           </section>
         </div>
+        )}
       </main>
     </div>
   );

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { User } from "../models/user.model";
 import { AppError } from "../shared/errors";
 import { verifyToken } from "../shared/auth-token";
 import type { UserRole } from "../shared/types";
@@ -11,7 +12,7 @@ declare global {
   }
 }
 
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const authorization = req.header("authorization");
   const bearer = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   const token = bearer ?? req.cookies?.accessToken;
@@ -23,7 +24,14 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
 
   try {
     const payload = verifyToken(token);
-    req.user = { id: payload.id, role: payload.role };
+    if (payload.sessionId) {
+      throw new AppError(401, "INVALID_TOKEN", "Session tokens cannot be used for API requests");
+    }
+    const user = await User.findById(payload.id).select("_id role isActive").lean();
+    if (!user || !user.isActive || user.role !== payload.role) {
+      throw new AppError(401, "UNAUTHENTICATED", "This account is unavailable");
+    }
+    req.user = { id: user._id.toString(), role: user.role };
     next();
   } catch (error) {
     next(error);

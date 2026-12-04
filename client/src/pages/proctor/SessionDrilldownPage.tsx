@@ -4,10 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { Layout } from '../../components/Layout';
 import { SeverityBadge } from '../../components/StatusBadge';
-import { api } from '../../lib/api';
-import { DEV_BYPASS_AUTH } from '../../lib/auth';
-import { PREVIEW_FLAGS, PREVIEW_SESSIONS } from '../../lib/previewData';
-import type { FlagRecord, FlagVerdict, User } from '../../types';
+import { api, ApiError } from '../../lib/api';
+import type { FlagRecord, FlagVerdict, SessionRecord, User } from '../../types';
 
 export default function SessionDrilldownPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -19,19 +17,17 @@ export default function SessionDrilldownPage() {
   const [reviewed, setReviewed] = useState(true);
   const [saving, setSaving] = useState(false);
   const [localFlags, setLocalFlags] = useState<FlagRecord[]>([]);
+  const [saveError, setSaveError] = useState('');
+
+  const { data: session, isLoading: sessionLoading, isError: sessionError, error: sessionLoadError } = useQuery({
+    queryKey: ['session', sessionId],
+    queryFn: () => api.get<SessionRecord>(`/sessions/${sessionId}`),
+    enabled: Boolean(sessionId),
+  });
 
   const { data: flags, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['session-flags', sessionId],
-    queryFn: async () => {
-      try {
-        return await api.get<FlagRecord[]>(`/sessions/${sessionId}/flags`);
-      } catch (err) {
-        if (DEV_BYPASS_AUTH) {
-          return PREVIEW_FLAGS.filter((f) => f.sessionId === sessionId || sessionId === 's1');
-        }
-        throw err;
-      }
-    },
+    queryFn: () => api.get<FlagRecord[]>(`/sessions/${sessionId}/flags`),
     enabled: Boolean(sessionId),
   });
 
@@ -44,25 +40,28 @@ export default function SessionDrilldownPage() {
     }
   }, [flags, selectedFlagId]);
 
-  const previewSession = PREVIEW_SESSIONS.find((s) => s._id === sessionId);
-  const candidateObj =
-    previewSession && typeof previewSession.candidateId === 'object'
-      ? (previewSession.candidateId as User)
-      : localFlags[0]?.candidate;
+  const selectedFlag = localFlags.find((flag) => flag._id === selectedFlagId);
+  const candidateObj = session && typeof session.candidateId === 'object'
+    ? session.candidateId as User
+    : localFlags[0]?.candidate;
+
+  useEffect(() => {
+    if (!selectedFlag) return;
+    setNote(selectedFlag.note || '');
+    setVerdict(selectedFlag.verdict === 'PENDING' ? 'SUSPICIOUS' : selectedFlag.verdict);
+    setReviewed(selectedFlag.reviewed);
+  }, [selectedFlag]);
 
   const handleSaveReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFlagId || saving) return;
+    setSaveError('');
     setSaving(true);
     try {
-      if (DEV_BYPASS_AUTH) {
-        setLocalFlags((prev) =>
-          prev.map((f) => (f._id === selectedFlagId ? { ...f, reviewed, note, verdict } : f)),
-        );
-      } else {
-        await api.patch(`/flags/${selectedFlagId}`, { reviewed, note, verdict });
-        await queryClient.invalidateQueries({ queryKey: ['session-flags', sessionId] });
-      }
+      await api.patch(`/flags/${selectedFlagId}`, { reviewed, note, verdict });
+      await queryClient.invalidateQueries({ queryKey: ['session-flags', sessionId] });
+    } catch (error) {
+      setSaveError(error instanceof ApiError ? error.message : 'Unable to save review');
     } finally {
       setSaving(false);
     }
@@ -76,11 +75,21 @@ export default function SessionDrilldownPage() {
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to console
           </Link>
-          <h1 className="text-lg font-semibold text-[#E2E8F0]">{candidateObj?.name || 'Candidate Session'}</h1>
+          <h1 className="text-lg font-semibold text-[#E2E8F0]">
+            {sessionLoading ? 'Loading session...' : candidateObj?.name || 'Candidate Session'}
+          </h1>
           <p className="text-xs text-[#94A3B8]">
-            {candidateObj?.email || sessionId} · Online · Tab focused · 1440×900
+            {candidateObj?.email || sessionId} · {session?.status || 'Unknown'} ·{' '}
+            {session?.focused ? 'Tab focused' : 'Tab not focused'}
+            {session?.screen ? ` · ${session.screen.width}×${session.screen.height}` : ''}
           </p>
         </div>
+
+        {sessionError && (
+          <div role="alert" className="bg-[#161F33] border border-[#EF4444]/40 rounded-lg p-5 text-xs text-[#EF4444]">
+            {(sessionLoadError as Error).message}
+          </div>
+        )}
 
         {isLoading && <div className="h-48 rounded-lg bg-[#161F33] border border-[#273249] animate-pulse" />}
 
@@ -98,7 +107,7 @@ export default function SessionDrilldownPage() {
           </div>
         )}
 
-        {!isLoading && !isError && (
+        {!isLoading && !isError && !sessionLoading && !sessionError && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
             <div className="lg:col-span-2 bg-[#161F33] border border-[#273249] rounded-lg p-4 space-y-3">
               <h2 className="text-xs font-semibold text-[#E2E8F0]">Flag timeline</h2>
@@ -140,6 +149,7 @@ export default function SessionDrilldownPage() {
               className="bg-[#161F33] border border-[#273249] rounded-lg p-4 space-y-3.5"
             >
               <h2 className="text-xs font-semibold text-[#E2E8F0]">Review flag</h2>
+              {saveError && <p role="alert" className="text-xs text-[#EF4444]">{saveError}</p>}
 
               <div>
                 <label htmlFor="review-note" className="block text-[11px] text-[#94A3B8] mb-1">

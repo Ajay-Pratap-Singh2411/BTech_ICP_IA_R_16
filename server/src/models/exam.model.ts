@@ -1,4 +1,4 @@
-import { model, models, Schema } from "mongoose";
+import { model, models, Schema, type InferSchemaType, type Model } from "mongoose";
 import type { ExamSensitivity, QuestionType } from "../shared/types";
 
 const questionSchema = new Schema(
@@ -31,4 +31,5 @@ const examSchema = new Schema(
   { timestamps: true },
 );
 
-export const Exam = models.Exam || model("Exam", examSchema);
+type ExamDocument = InferSchemaType<typeof examSchema>;
+export const Exam = (models.Exam as Model<ExamDocument>) || model<ExamDocument>("Exam", examSchema);

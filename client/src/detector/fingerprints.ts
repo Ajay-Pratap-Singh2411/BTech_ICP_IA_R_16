@@ -23,7 +23,7 @@ import { makeSignal } from './types';
 import type { EmitSignal, Severity } from './types';
 
 export type MatcherType = 'SELECTOR' | 'IFRAME_SRC' | 'GLOBAL_VAR';
-export type FingerprintSource = 'community-reported' | 'demo';
+export type FingerprintSource = 'community-reported' | 'demo' | 'admin';
 
 export interface Fingerprint {
   id: string; // unique, used to avoid re-reporting the same match
@@ -36,6 +36,7 @@ export interface Fingerprint {
    * GLOBAL_VAR -> name of a property on `window`
    */
   matcher: string;
+  weight?: number;
   severity: Severity;
   isActive: boolean;
   source: FingerprintSource;
@@ -162,6 +163,7 @@ export function createFingerprintDetector(
         present.add(fingerprint.id);
         emit(
           makeSignal('KNOWN_FINGERPRINT', fingerprint.severity, {
+            fingerprintId: fingerprint.id,
             tool: fingerprint.tool,
             match: fingerprint.matcher,
             matcherType: fingerprint.matcherType,

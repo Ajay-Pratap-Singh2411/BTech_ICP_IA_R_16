@@ -11,6 +11,8 @@ export interface User {
   email: string;
   role: UserRole;
   isActive: boolean;
+  examsCount?: number;
+  createdAt?: string;
 }
 
 export interface Exam {
@@ -23,6 +25,13 @@ export interface Exam {
   proctorIds: string[] | User[];
   createdBy: string;
   createdAt?: string;
+  questionCount?: number;
+  questions?: Array<{
+    id: string;
+    type: 'MCQ' | 'TEXT';
+    prompt: string;
+    options: string[];
+  }>;
 }
 
 export interface ExamSummary {
@@ -47,6 +56,7 @@ export interface SessionRecord {
   lastHeartbeat?: string;
   flagCount: number;
   maxSeverity: Severity;
+  screen?: { width: number; height: number };
 }
 
 export interface FlagEvidence {
@@ -94,9 +104,7 @@ export interface ThresholdConfig {
   _id?: string;
   sensitivity: Sensitivity;
   windowMs: number;
-  lowScore: number;
-  medScore: number;
-  highScore: number;
+  flagScore: number;
   debounceMs: number;
 }
 
