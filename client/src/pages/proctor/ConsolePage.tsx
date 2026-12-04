@@ -5,14 +5,14 @@ import { Layout } from '../../components/Layout';
 import { SessionGrid } from '../../components/SessionGrid';
 import { FlagFeed } from '../../components/FlagFeed';
 import { api } from '../../lib/api';
-import { DEV_BYPASS_AUTH } from '../../lib/auth';
-import { PREVIEW_EXAMS, PREVIEW_FLAGS, PREVIEW_SESSIONS, PREVIEW_SUMMARY } from '../../lib/previewData';
+import { useAuth } from '../../lib/auth';
 import { connectSocket, disconnectSocket } from '../../realtime/socket';
 import type { Exam, ExamSummary, FlagRecord, PaginatedResult, SessionRecord, User } from '../../types';
 
 export default function ConsolePage() {
   const { examId } = useParams<{ examId?: string }>();
   const navigate = useNavigate();
+  const { accessToken } = useAuth();
 
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [liveFlags, setLiveFlags] = useState<FlagRecord[]>([]);
@@ -24,16 +24,7 @@ export default function ConsolePage() {
 
   const { data: examsData, isLoading: examsLoading } = useQuery({
     queryKey: ['proctor-exams'],
-    queryFn: async () => {
-      try {
-        return await api.get<PaginatedResult<Exam>>('/exams?limit=50');
-      } catch (err) {
-        if (DEV_BYPASS_AUTH) {
-          return { items: PREVIEW_EXAMS, page: 1, limit: 50, total: PREVIEW_EXAMS.length, totalPages: 1 };
-        }
-        throw err;
-      }
-    },
+    queryFn: () => api.get<PaginatedResult<Exam>>('/exams?limit=50'),
   });
 
   const activeExamId = examId || examsData?.items?.[0]?._id;
@@ -47,18 +38,13 @@ export default function ConsolePage() {
 
   const { data: sessionsData, isLoading: sessionsLoading, isError, error } = useQuery({
     queryKey: ['exam-sessions', activeExamId],
-    queryFn: async () => {
-      try {
-        return await api.get<PaginatedResult<SessionRecord>>(`/exams/${activeExamId}/sessions?limit=500`);
-      } catch (err) {
-        if (DEV_BYPASS_AUTH) {
-          setLiveFlags(PREVIEW_FLAGS);
-          setSummary(PREVIEW_SUMMARY);
-          return { items: PREVIEW_SESSIONS, page: 1, limit: 500, total: PREVIEW_SESSIONS.length, totalPages: 1 };
-        }
-        throw err;
-      }
-    },
+    queryFn: () => api.get<PaginatedResult<SessionRecord>>(`/exams/${activeExamId}/sessions?limit=500`),
+    enabled: Boolean(activeExamId),
+  });
+
+  const { data: flagsData } = useQuery({
+    queryKey: ['exam-flags', activeExamId],
+    queryFn: () => api.get<FlagRecord[]>(`/exams/${activeExamId}/flags`),
     enabled: Boolean(activeExamId),
   });
 
@@ -69,14 +55,43 @@ export default function ConsolePage() {
   }, [sessionsData]);
 
   useEffect(() => {
-    if (!activeExamId || DEV_BYPASS_AUTH) return;
+    if (flagsData) setLiveFlags(flagsData);
+  }, [flagsData]);
 
-    const socket = connectSocket();
+  useEffect(() => {
+    if (!activeExamId) return;
+
+    const socket = connectSocket(accessToken || undefined);
     socket.emit('proctor:join', { examId: activeExamId });
 
-    const onFlagNew = (flag: FlagRecord) => {
+    const onFlagNew = (event: {
+      flagId: string;
+      sessionId: string;
+      candidate: { id: string; name: string };
+      severity: FlagRecord['severity'];
+      code: string;
+      score: number;
+      raisedAt: string;
+      evidence: FlagRecord['evidence'];
+    }) => {
+      const flag: FlagRecord = {
+        _id: event.flagId,
+        sessionId: event.sessionId,
+        examId: activeExamId,
+        code: event.code,
+        severity: event.severity,
+        score: event.score,
+        evidence: event.evidence,
+        raisedAt: event.raisedAt,
+        reviewed: false,
+        verdict: 'PENDING',
+        candidate: { _id: event.candidate.id, name: event.candidate.name, email: '' },
+      };
       setLiveFlags((prev) => [flag, ...prev].slice(0, 50));
-      setPulsingIds((prev) => new Set(prev).add(flag.sessionId));
+      setSessions((prev) => prev.map((session) => session._id === event.sessionId
+        ? { ...session, flagCount: session.flagCount + 1, maxSeverity: event.severity }
+        : session));
+      setPulsingIds((prev) => new Set(prev).add(event.sessionId));
       window.setTimeout(() => {
         setPulsingIds((prev) => {
           const next = new Set(prev);
@@ -112,7 +127,7 @@ export default function ConsolePage() {
       socket.off('exam:summary', onExamSummary);
       disconnectSocket();
     };
-  }, [activeExamId]);
+  }, [activeExamId, accessToken]);
 
   const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase();

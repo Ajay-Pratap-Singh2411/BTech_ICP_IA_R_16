@@ -3,23 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { Layout } from '../../components/Layout';
 import { api } from '../../lib/api';
-import { DEV_BYPASS_AUTH } from '../../lib/auth';
-import { PREVIEW_EXAMS } from '../../lib/previewData';
 import type { Exam, PaginatedResult } from '../../types';
 
 export default function ExamsListPage() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['candidate-exams'],
-    queryFn: async () => {
-      try {
-        return await api.get<PaginatedResult<Exam>>('/exams?limit=20');
-      } catch (err) {
-        if (DEV_BYPASS_AUTH) {
-          return { items: PREVIEW_EXAMS, page: 1, limit: 20, total: PREVIEW_EXAMS.length, totalPages: 1 };
-        }
-        throw err;
-      }
-    },
+    queryFn: () => api.get<PaginatedResult<Exam>>('/exams?limit=20'),
   });
 
   const exams = data?.items || [];
@@ -78,7 +67,7 @@ export default function ExamsListPage() {
                     <h2 className="text-sm font-semibold text-[#E2E8F0]">{exam.title}</h2>
                     <p className="mt-0.5 text-xs text-[#94A3B8]">
                       {isLive
-                        ? `Live · ${new Date(exam.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–${new Date(exam.endAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · 5 questions`
+                        ? `Live · ${new Date(exam.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–${new Date(exam.endAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${exam.questionCount ?? 0} questions`
                         : isUpcoming
                           ? `Starts ${new Date(exam.startAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
                           : `Ended ${new Date(exam.endAt).toLocaleDateString()}`}

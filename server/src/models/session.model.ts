@@ -1,4 +1,4 @@
-import { model, models, Schema } from "mongoose";
+import { model, models, Schema, type InferSchemaType, type Model } from "mongoose";
 import type { MaxSeverity, SessionStatus } from "../shared/types";
 
 const answerSchema = new Schema(
@@ -32,4 +32,5 @@ const sessionSchema = new Schema(
 
 sessionSchema.index({ examId: 1, candidateId: 1 }, { unique: true });
 
-export const Session = models.Session || model("Session", sessionSchema);
+type SessionDocument = InferSchemaType<typeof sessionSchema>;
+export const Session = (models.Session as Model<SessionDocument>) || model<SessionDocument>("Session", sessionSchema);

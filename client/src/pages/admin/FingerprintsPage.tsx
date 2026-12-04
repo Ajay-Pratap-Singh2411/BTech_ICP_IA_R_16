@@ -3,9 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Layout } from '../../components/Layout';
 import { SeverityBadge } from '../../components/StatusBadge';
-import { api } from '../../lib/api';
-import { DEV_BYPASS_AUTH } from '../../lib/auth';
-import { PREVIEW_FINGERPRINTS, PREVIEW_THRESHOLDS } from '../../lib/previewData';
+import { api, ApiError } from '../../lib/api';
 import type { Fingerprint, FlagSeverity, ThresholdConfig } from '../../types';
 
 export default function FingerprintsPage() {
@@ -18,24 +16,18 @@ export default function FingerprintsPage() {
   const [weight, setWeight] = useState(10);
   const [severity, setSeverity] = useState<FlagSeverity>('HIGH');
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [savingSensitivity, setSavingSensitivity] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-fingerprints'],
-    queryFn: async () => {
-      try {
-        return await api.get<{ fingerprints: Fingerprint[]; thresholds: ThresholdConfig[] }>('/admin/fingerprints');
-      } catch (err) {
-        if (DEV_BYPASS_AUTH) {
-          return { fingerprints: PREVIEW_FINGERPRINTS, thresholds: PREVIEW_THRESHOLDS };
-        }
-        throw err;
-      }
-    },
+    queryFn: () => api.get<{ fingerprints: Fingerprint[]; thresholds: ThresholdConfig[] }>('/admin/fingerprints'),
   });
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || !name.trim() || !tool.trim() || !matcher.trim()) return;
+    setFormError('');
     setSubmitting(true);
     try {
       await api.post('/admin/fingerprints', {
@@ -51,15 +43,40 @@ export default function FingerprintsPage() {
       setMatcher('');
       setShowAdd(false);
       await queryClient.invalidateQueries({ queryKey: ['admin-fingerprints'] });
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Failed to add fingerprint');
     } finally {
       setSubmitting(false);
     }
   };
 
   const toggleActive = async (fp: Fingerprint) => {
-    if (DEV_BYPASS_AUTH) return;
-    await api.patch(`/admin/fingerprints/${fp._id}`, { isActive: !fp.isActive });
-    await queryClient.invalidateQueries({ queryKey: ['admin-fingerprints'] });
+    setFormError('');
+    try {
+      await api.patch(`/admin/fingerprints/${fp._id}`, { isActive: !fp.isActive });
+      await queryClient.invalidateQueries({ queryKey: ['admin-fingerprints'] });
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Failed to update fingerprint');
+    }
+  };
+
+  const saveThreshold = async (threshold: ThresholdConfig, form: HTMLFormElement) => {
+    const formData = new FormData(form);
+    const payload = {
+      windowMs: Number(formData.get('windowMs')),
+      flagScore: Number(formData.get('flagScore')),
+      debounceMs: Number(formData.get('debounceMs')),
+    };
+    setFormError('');
+    setSavingSensitivity(threshold.sensitivity);
+    try {
+      await api.patch(`/admin/thresholds/${threshold.sensitivity}`, payload);
+      await queryClient.invalidateQueries({ queryKey: ['admin-fingerprints'] });
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Failed to update thresholds');
+    } finally {
+      setSavingSensitivity(null);
+    }
   };
 
   return (
@@ -76,6 +93,8 @@ export default function FingerprintsPage() {
             Add fingerprint
           </button>
         </div>
+
+        {formError && <p role="alert" className="text-xs text-[#EF4444]">{formError}</p>}
 
         {showAdd && (
           <form
@@ -214,19 +233,34 @@ export default function FingerprintsPage() {
                 <tr>
                   <th className="px-4 py-3 font-medium">Sensitivity</th>
                   <th className="px-4 py-3 font-medium">Window (ms)</th>
-                  <th className="px-4 py-3 font-medium">Flag score (LOW / MED / HIGH)</th>
+                  <th className="px-4 py-3 font-medium">Flag score</th>
                   <th className="px-4 py-3 font-medium">Debounce (ms)</th>
+                  <th className="px-4 py-3 font-medium">Update</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#273249]">
                 {(data?.thresholds || []).map((th) => (
                   <tr key={th.sensitivity}>
                     <td className="px-4 py-3 font-mono text-[#E2E8F0]">{th.sensitivity}</td>
-                    <td className="px-4 py-3 font-mono text-[#CBD5E1]">{th.windowMs}</td>
-                    <td className="px-4 py-3 font-mono text-[#CBD5E1]">
-                      {th.lowScore} / {th.medScore} / {th.highScore}
+                    <td colSpan={4} className="px-4 py-3">
+                      <form onSubmit={(event) => {
+                        event.preventDefault();
+                        void saveThreshold(th, event.currentTarget);
+                      }} className="flex flex-wrap items-center gap-2">
+                        <label className="text-[10px] text-[#94A3B8]">Window
+                          <input name="windowMs" type="number" min="1000" max="120000" defaultValue={th.windowMs} className="ml-1 w-24 bg-[#0B1120] border border-[#273249] rounded px-2 py-1 text-xs text-[#E2E8F0]" />
+                        </label>
+                        <label className="text-[10px] text-[#94A3B8]">Score
+                          <input name="flagScore" type="number" min="1" max="100" defaultValue={th.flagScore} className="ml-1 w-16 bg-[#0B1120] border border-[#273249] rounded px-2 py-1 text-xs text-[#E2E8F0]" />
+                        </label>
+                        <label className="text-[10px] text-[#94A3B8]">Debounce
+                          <input name="debounceMs" type="number" min="0" max="600000" defaultValue={th.debounceMs} className="ml-1 w-24 bg-[#0B1120] border border-[#273249] rounded px-2 py-1 text-xs text-[#E2E8F0]" />
+                        </label>
+                        <button type="submit" disabled={savingSensitivity === th.sensitivity} className="px-2.5 py-1 rounded bg-[#1E293B] border border-[#334155] text-xs text-[#E2E8F0] disabled:opacity-50">
+                          {savingSensitivity === th.sensitivity ? 'Saving...' : 'Save'}
+                        </button>
+                      </form>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[#CBD5E1]">{th.debounceMs}</td>
                   </tr>
                 ))}
               </tbody>

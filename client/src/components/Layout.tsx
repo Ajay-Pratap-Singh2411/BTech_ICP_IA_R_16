@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Shield } from 'lucide-react';
-import { DEV_BYPASS_AUTH, useAuth } from '../lib/auth';
+import { useAuth } from '../lib/auth';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -14,8 +14,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       isActive(path) ? 'text-[#6366F1]' : 'text-[#94A3B8] hover:text-[#E2E8F0]'
     }`;
 
-  const roleLabel =
-    user?.role === 'ADMIN' ? 'Admin' : user?.role === 'PROCTOR' ? `${user.name} · Proctor` : `${user?.name} · Candidate`;
+  const roleLabel = user ? `${user.name} · ${user.role.toLowerCase()}` : '';
 
   return (
     <div data-proctor="1" className="min-h-screen bg-[#0B1120] text-[#E2E8F0] flex flex-col">
@@ -29,12 +28,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
             {user && (
               <nav className="flex items-center gap-2 shrink-0" aria-label="Main navigation">
-                {(DEV_BYPASS_AUTH || user.role === 'CANDIDATE') && (
+                {user.role === 'CANDIDATE' && (
                   <Link to="/candidate/exams" className={navLinkClass('/candidate')}>
                     My exams
                   </Link>
                 )}
-                {(DEV_BYPASS_AUTH || user.role === 'ADMIN') && (
+                {user.role === 'ADMIN' && (
                   <>
                     <Link to="/admin/exams" className={navLinkClass('/admin/exams')}>
                       Exams
@@ -47,7 +46,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     </Link>
                   </>
                 )}
-                {(DEV_BYPASS_AUTH || user.role === 'PROCTOR' || user.role === 'ADMIN') && (
+                {(user.role === 'PROCTOR' || user.role === 'ADMIN') && (
                   <>
                     <Link to="/proctor/console" className={navLinkClass('/proctor')}>
                       Live console

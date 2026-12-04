@@ -1,4 +1,4 @@
-import { model, models, Schema } from "mongoose";
+import { model, models, Schema, type InferSchemaType, type Model } from "mongoose";
 import type { FingerprintMatcherType, Severity } from "../shared/types";
 
 const fingerprintSchema = new Schema(
@@ -14,4 +14,5 @@ const fingerprintSchema = new Schema(
   { timestamps: true },
 );
 
-export const Fingerprint = models.Fingerprint || model("Fingerprint", fingerprintSchema);
+type FingerprintDocument = InferSchemaType<typeof fingerprintSchema>;
+export const Fingerprint = (models.Fingerprint as Model<FingerprintDocument>) || model<FingerprintDocument>("Fingerprint", fingerprintSchema);

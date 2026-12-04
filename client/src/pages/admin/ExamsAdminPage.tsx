@@ -1,12 +1,35 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Layout } from '../../components/Layout';
 import { api, ApiError } from '../../lib/api';
-import { DEV_BYPASS_AUTH } from '../../lib/auth';
-import { PREVIEW_EXAMS, PREVIEW_USERS } from '../../lib/previewData';
-import type { Exam, PaginatedResult, Sensitivity } from '../../types';
+import type { Exam, PaginatedResult, Sensitivity, User, UserRole } from '../../types';
+
+function parseLocalDateTime(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+
+  const [, yearText, monthText, dayText, hourText, minuteText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const date = new Date(year, month - 1, day, hour, minute);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day ||
+    date.getHours() !== hour ||
+    date.getMinutes() !== minute
+  ) {
+    return null;
+  }
+
+  return date;
+}
 
 export default function ExamsAdminPage() {
   const queryClient = useQueryClient();
@@ -19,46 +42,33 @@ export default function ExamsAdminPage() {
   const [proctorSearch, setProctorSearch] = useState('');
   const [selectedCandidates, setSelectedCandidates] = useState<Set<string>>(new Set());
   const [selectedProctors, setSelectedProctors] = useState<Set<string>>(new Set());
+  const [questions, setQuestions] = useState<NonNullable<Exam['questions']>>([]);
+  const [questionPrompt, setQuestionPrompt] = useState('');
+  const [questionType, setQuestionType] = useState<'MCQ' | 'TEXT'>('MCQ');
+  const [questionOptions, setQuestionOptions] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['admin-exams'],
-    queryFn: async () => {
-      try {
-        return await api.get<PaginatedResult<Exam>>('/exams?limit=50');
-      } catch (err) {
-        if (DEV_BYPASS_AUTH) {
-          return { items: PREVIEW_EXAMS, page: 1, limit: 50, total: PREVIEW_EXAMS.length, totalPages: 1 };
-        }
-        throw err;
-      }
-    },
+    queryFn: () => api.get<PaginatedResult<Exam>>('/exams?limit=50'),
   });
 
-  const candidateUsers = useMemo(
-    () =>
-      PREVIEW_USERS.filter(
-        (u) =>
-          u.role === 'CANDIDATE' &&
-          (!candSearch ||
-            u.name.toLowerCase().includes(candSearch.toLowerCase()) ||
-            u.email.toLowerCase().includes(candSearch.toLowerCase())),
-      ),
-    [candSearch],
-  );
-
-  const proctorUsers = useMemo(
-    () =>
-      PREVIEW_USERS.filter(
-        (u) =>
-          u.role === 'PROCTOR' &&
-          (!proctorSearch ||
-            u.name.toLowerCase().includes(proctorSearch.toLowerCase()) ||
-            u.email.toLowerCase().includes(proctorSearch.toLowerCase())),
-      ),
-    [proctorSearch],
-  );
+  const { data: usersData } = useQuery({
+    queryKey: ['admin-users', 'assignments'],
+    queryFn: () => api.get<PaginatedResult<User>>('/users?limit=100'),
+  });
+  const filterUsers = (role: UserRole, search: string) =>
+    (usersData?.items || []).filter(
+      (user) =>
+        user.role === role &&
+        user.isActive &&
+        (!search ||
+          user.name.toLowerCase().includes(search.toLowerCase()) ||
+          user.email.toLowerCase().includes(search.toLowerCase())),
+    );
+  const candidateUsers = filterUsers('CANDIDATE', candSearch);
+  const proctorUsers = filterUsers('PROCTOR', proctorSearch);
 
   const toggleSet = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) => {
     setter((prev) => {
@@ -74,8 +84,19 @@ export default function ExamsAdminPage() {
     if (submitting) return;
     setFormError('');
 
-    if (!title.trim() || !startAt || !endAt) {
-      setFormError('Title, start time, and end time are required.');
+    if (!title.trim() || !startAt.trim() || !endAt.trim() || questions.length === 0) {
+      setFormError('Title, start time, end time, and at least one question are required.');
+      return;
+    }
+
+    const startsAtDate = parseLocalDateTime(startAt);
+    const endsAtDate = parseLocalDateTime(endAt);
+    if (!startsAtDate || !endsAtDate) {
+      setFormError('Enter start and end as YYYY-MM-DD HH:mm (for example, 2026-12-05 09:30).');
+      return;
+    }
+    if (endsAtDate <= startsAtDate) {
+      setFormError('The end time must be after the start time.');
       return;
     }
 
@@ -83,20 +104,40 @@ export default function ExamsAdminPage() {
     try {
       await api.post('/exams', {
         title: title.trim(),
-        startAt: new Date(startAt).toISOString(),
-        endAt: new Date(endAt).toISOString(),
+        startAt: startsAtDate.toISOString(),
+        endAt: endsAtDate.toISOString(),
         sensitivity,
         candidateIds: Array.from(selectedCandidates),
         proctorIds: Array.from(selectedProctors),
+        questions,
       });
       setEditing(false);
       setTitle('');
+      setQuestions([]);
       await queryClient.invalidateQueries({ queryKey: ['admin-exams'] });
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : 'Failed to save exam');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const addQuestion = () => {
+    const prompt = questionPrompt.trim();
+    const options = questionType === 'MCQ'
+      ? questionOptions.split('\n').map((option) => option.trim()).filter(Boolean)
+      : [];
+    if (!prompt || (questionType === 'MCQ' && options.length < 2)) {
+      setFormError('Enter a question and at least two options for multiple choice.');
+      return;
+    }
+    setQuestions((previous) => [
+      ...previous,
+      { id: `question-${Date.now()}-${previous.length}`, type: questionType, prompt, options },
+    ]);
+    setQuestionPrompt('');
+    setQuestionOptions('');
+    setFormError('');
   };
 
   const getExamStatusChip = (exam: Exam) => {
@@ -165,9 +206,11 @@ export default function ExamsAdminPage() {
                 </label>
                 <input
                   id="startAt"
-                  type="datetime-local"
+                  type="text"
                   value={startAt}
                   onChange={(e) => setStartAt(e.target.value)}
+                  placeholder="YYYY-MM-DD HH:mm"
+                  autoComplete="off"
                   className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0]"
                 />
               </div>
@@ -178,11 +221,14 @@ export default function ExamsAdminPage() {
                 </label>
                 <input
                   id="endAt"
-                  type="datetime-local"
+                  type="text"
                   value={endAt}
                   onChange={(e) => setEndAt(e.target.value)}
+                  placeholder="YYYY-MM-DD HH:mm"
+                  autoComplete="off"
                   className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0]"
                 />
+                <p className="mt-1 text-[10px] text-[#64748B]">Use your local time in YYYY-MM-DD HH:mm format.</p>
               </div>
 
               <div>
@@ -201,6 +247,53 @@ export default function ExamsAdminPage() {
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="space-y-2 border-t border-[#273249] pt-4">
+                <h2 className="text-xs font-semibold text-[#E2E8F0]">Exam questions</h2>
+                <select
+                  aria-label="Question type"
+                  value={questionType}
+                  onChange={(e) => setQuestionType(e.target.value as 'MCQ' | 'TEXT')}
+                  className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0]"
+                >
+                  <option value="MCQ">Multiple choice</option>
+                  <option value="TEXT">Short answer</option>
+                </select>
+                <textarea
+                  value={questionPrompt}
+                  onChange={(e) => setQuestionPrompt(e.target.value)}
+                  placeholder="Question prompt"
+                  rows={2}
+                  className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0]"
+                />
+                {questionType === 'MCQ' && (
+                  <textarea
+                    value={questionOptions}
+                    onChange={(e) => setQuestionOptions(e.target.value)}
+                    placeholder={'One option per line\nOption A\nOption B'}
+                    rows={3}
+                    className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0]"
+                  />
+                )}
+                <button type="button" onClick={addQuestion} className="px-3 py-1.5 rounded border border-[#334155] text-xs text-[#E2E8F0]">
+                  Add question
+                </button>
+                <ol className="list-decimal pl-5 text-xs text-[#94A3B8] space-y-1">
+                  {questions.map((question, index) => (
+                    <li key={question.id} className="flex items-start justify-between gap-2">
+                      <span>{question.prompt}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove question ${index + 1}`}
+                        onClick={() => setQuestions((previous) => previous.filter((item) => item.id !== question.id))}
+                        className="text-[#EF4444]"
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ol>
               </div>
             </div>
 
@@ -271,6 +364,10 @@ export default function ExamsAdminPage() {
           </form>
         ) : isLoading ? (
           <div className="h-44 rounded-lg bg-[#161F33] border border-[#273249] animate-pulse" />
+        ) : isError ? (
+          <div role="alert" className="bg-[#161F33] border border-[#EF4444]/40 rounded-lg p-5 text-xs text-[#EF4444]">
+            {(error as Error).message}
+          </div>
         ) : (
           <div className="bg-[#161F33] border border-[#273249] rounded-lg overflow-x-auto">
             <table className="w-full text-left text-xs">

@@ -82,10 +82,11 @@ Edit `server\.env`: set a private random `JWT_SECRET` of at least 32 characters 
 ```powershell
 Set-Location server
 npm ci
+npm run seed
 npm run dev
 ```
 
-The API listens on `http://localhost:5001`. Check its health at `http://localhost:5001/health`; a healthy response reports MongoDB and Redis as connected.
+The seed command creates an admin, proctor, candidate, and assigned demo exam (it will not overwrite existing passwords). The API listens on `http://localhost:5001`. Check its health at `http://localhost:5001/health`; a healthy response reports MongoDB and Redis as connected.
 
 ### Run the frontend
 
@@ -112,10 +113,10 @@ The backend also supports `npm run lint`.
 
 ### Current implementation status
 
-The frontend UI, detector, shared backend foundation, and scoring helper modules are present. Backend auth, exam/session/admin, review/report, and live Socket.IO route wiring are still incomplete stubs; the seed script does not yet create demo accounts. A successful health check confirms the server and database connections, not that those unfinished features work end to end. Development mode uses a preview admin account in the UI; production builds do not enable that bypass.
+Authentication and role-based access are enforced in the UI and backend. Public sign-up creates candidates only; admins provision candidate/proctor accounts, create exams and assign users; candidates take assigned exams; assigned proctors monitor sessions, review flags, and view/export reports. Login requires selecting the account's actual role. The dev server does not bypass authentication.
 
 ## Test Credentials
-No seeded test credentials are available yet; the seed script is not implemented.
+Seeded accounts are `admin@demo.com`, `proctor@demo.com`, and `candidate@demo.com`. Use the local `SEED_PASSWORD` value from `server\.env` for each account, then select the matching role on the login screen. Never share or commit that password.
 
 ## API Documentation
 Base URL: `/api/v1` — see [SPEC.md](./SPEC.md#6-rest-api-specification-apiv1) for the full endpoint table and response shapes.

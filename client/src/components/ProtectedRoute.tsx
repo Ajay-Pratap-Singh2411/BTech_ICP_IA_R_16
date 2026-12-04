@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
-import { DEV_BYPASS_AUTH, useAuth } from '../lib/auth';
+import { useAuth } from '../lib/auth';
 import type { UserRole } from '../types';
 
 interface ProtectedRouteProps {
@@ -16,10 +16,6 @@ export function getHomePathForRole(role: UserRole): string {
 
 export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
   const { user, loading } = useAuth();
-
-  if (DEV_BYPASS_AUTH) {
-    return <>{children}</>;
-  }
 
   if (loading) {
     return (

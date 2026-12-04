@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Layout } from '../../components/Layout';
 import { SeverityBadge } from '../../components/StatusBadge';
 import { api, getExportUrl } from '../../lib/api';
-import { DEV_BYPASS_AUTH } from '../../lib/auth';
 import type { FlagVerdict, Severity } from '../../types';
 
 interface ExamReport {
@@ -20,37 +19,12 @@ interface ExamReport {
   }>;
 }
 
-const PREVIEW_REPORT: ExamReport = {
-  examTitle: 'DBMS Mid-Term',
-  flagsByType: [
-    { code: 'Known fingerprint', count: 4 },
-    { code: 'Fixed high z node', count: 3 },
-    { code: 'Persistent overlay', count: 2 },
-    { code: 'Window blur', count: 1 },
-  ],
-  candidates: [
-    { sessionId: 's1', name: 'Aarav Sharma', highest: 'HIGH', high: 1, medium: 0, low: 1, verdict: 'PENDING' },
-    { sessionId: 's9', name: 'Vivaan Joshi', highest: 'HIGH', high: 1, medium: 2, low: 0, verdict: 'SUSPICIOUS' },
-    { sessionId: 's3', name: 'Kabir Singh', highest: 'MED', high: 0, medium: 1, low: 0, verdict: 'CLEARED' },
-    { sessionId: 's6', name: 'Meera Iyer', highest: 'LOW', high: 0, medium: 0, low: 1, verdict: 'PENDING' },
-  ],
-};
-
 export default function ReportPage() {
   const { examId } = useParams<{ examId: string }>();
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['exam-report', examId],
-    queryFn: async () => {
-      try {
-        return await api.get<ExamReport>(`/exams/${examId}/report`);
-      } catch (err) {
-        if (DEV_BYPASS_AUTH) {
-          return PREVIEW_REPORT;
-        }
-        throw err;
-      }
-    },
+    queryFn: () => api.get<ExamReport>(`/exams/${examId}/report`),
     enabled: Boolean(examId),
   });
 

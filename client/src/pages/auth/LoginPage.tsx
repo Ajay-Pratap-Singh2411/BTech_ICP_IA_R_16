@@ -5,10 +5,12 @@ import { z } from 'zod';
 import { ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { getHomePathForRole } from '../../components/ProtectedRoute';
+import type { UserRole } from '../../types';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
+  role: z.enum(['CANDIDATE', 'PROCTOR', 'ADMIN']),
 });
 
 export default function LoginPage() {
@@ -16,6 +18,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState<UserRole>('CANDIDATE');
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -25,7 +28,7 @@ export default function LoginPage() {
     if (submitting) return;
     setServerError('');
 
-    const parsed = loginSchema.safeParse({ email, password });
+    const parsed = loginSchema.safeParse({ email, password, role });
     if (!parsed.success) {
       const flat = parsed.error.flatten().fieldErrors;
       setFieldErrors({
@@ -38,7 +41,7 @@ export default function LoginPage() {
     setFieldErrors({});
     setSubmitting(true);
     try {
-      const user = await login(parsed.data.email, parsed.data.password);
+      const user = await login(parsed.data.email, parsed.data.password, parsed.data.role);
       navigate(getHomePathForRole(user.role), { replace: true });
     } catch (err) {
       setServerError(err instanceof ApiError ? err.message : 'Unable to sign in');
@@ -67,7 +70,7 @@ export default function LoginPage() {
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="proctor@demo.com"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0] placeholder:text-[#64748B]"
@@ -91,6 +94,23 @@ export default function LoginPage() {
             {fieldErrors.password && <p className="mt-1 text-[11px] text-[#EF4444]">{fieldErrors.password}</p>}
           </div>
 
+          <div>
+            <label htmlFor="role" className="block text-[11px] font-medium text-[#94A3B8] mb-1">
+              Sign in as
+            </label>
+            <select
+              id="role"
+              value={role}
+              onChange={(e) => setRole(e.target.value as UserRole)}
+              className="w-full bg-[#0B1120] border border-[#273249] rounded-md px-3 py-2 text-xs text-[#E2E8F0]"
+            >
+              <option value="CANDIDATE">Candidate</option>
+              <option value="PROCTOR">Proctor</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+            <p className="mt-1 text-[10px] text-[#64748B]">Your selected role must match the role assigned to your account.</p>
+          </div>
+
           {serverError && (
             <div role="alert" className="flex items-center gap-1.5 text-[11px] text-[#EF4444]">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -107,10 +127,11 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="text-[11px] text-[#6366F1]">
+        <p className="text-[11px] text-[#94A3B8]">
           <Link to="/register" className="hover:underline">
             New candidate? Register
           </Link>
+          <span className="block mt-1 text-[10px]">Registration creates candidate accounts only; elevated roles require authorized setup.</span>
         </p>
       </div>
     </div>

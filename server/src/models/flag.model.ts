@@ -1,4 +1,4 @@
-import { model, models, Schema } from "mongoose";
+import { model, models, Schema, type InferSchemaType, type Model } from "mongoose";
 import type { FlagVerdict, Severity } from "../shared/types";
 
 const signalSchema = new Schema(
@@ -31,4 +31,5 @@ const flagSchema = new Schema(
   { timestamps: true },
 );
 
-export const Flag = models.Flag || model("Flag", flagSchema);
+type FlagDocument = InferSchemaType<typeof flagSchema>;
+export const Flag = (models.Flag as Model<FlagDocument>) || model<FlagDocument>("Flag", flagSchema);
