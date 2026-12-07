@@ -19,6 +19,7 @@ const credentialsSchema = z.object({
 
 const registrationSchema = credentialsSchema.extend({
   name: z.string().trim().min(2).max(80),
+  role: z.enum(["CANDIDATE", "PROCTOR", "ADMIN"]).default("CANDIDATE"),
 }).strict();
 
 const loginSchema = credentialsSchema.extend({
@@ -32,13 +33,21 @@ const authRateLimit = rateLimit({
   legacyHeaders: false,
 });
 
-function publicUser(user: { _id: { toString(): string }; name: string; email: string; role: string; isActive: boolean }) {
+function publicUser(user: {
+  _id: { toString(): string };
+  name: string;
+  email: string;
+  role: string;
+  isActive: boolean;
+  approvalStatus: string;
+}) {
   return {
     _id: user._id.toString(),
     name: user.name,
     email: user.email,
     role: user.role,
     isActive: user.isActive,
+    approvalStatus: user.approvalStatus,
   };
 }
 
@@ -66,15 +75,23 @@ authRoutes.post(
     }
 
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    const approvalRequired = parsed.data.role !== "CANDIDATE";
     const user = await User.create({
       name: parsed.data.name,
       email,
       passwordHash,
-      role: "CANDIDATE",
+      role: parsed.data.role,
+      isActive: !approvalRequired,
+      approvalStatus: approvalRequired ? "PENDING" : "NOT_REQUIRED",
     });
+    if (approvalRequired) {
+      ok(res, { user: publicUser(user), approvalRequired: true }, 201);
+      return;
+    }
+
     const accessToken = signToken({ id: user.id, role: user.role });
     setAuthCookie(res, accessToken);
-    ok(res, { user: publicUser(user), accessToken }, 201);
+    ok(res, { user: publicUser(user), accessToken, approvalRequired: false }, 201);
   }),
 );
 

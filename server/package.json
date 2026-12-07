@@ -7,6 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "seed": "tsx src/seed/index.ts",
+    "admin:reset-demo": "tsx src/seed/reset-demo-admin.ts",
     "test": "node --import tsx --test src/__tests__/health.test.ts src/__tests__/authorization.test.ts src/scoring/scoreSignals.test.ts src/redis/redisScoring.test.ts src/realtime/realtimeCore.test.ts",
     "lint": "eslint src --ext .ts"
   },
@@ -39,7 +40,7 @@
     "eslint": "^9.17.0",
     "prettier": "^3.4.2",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
+    "typescript": "5.9.3",
     "vitest": "^2.1.8"
   }
 }

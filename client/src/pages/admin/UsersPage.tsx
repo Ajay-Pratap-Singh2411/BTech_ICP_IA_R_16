@@ -57,7 +57,7 @@ export default function UsersPage() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <h1 className="text-lg font-semibold text-[#E2E8F0]">Users</h1>
-            <p className="text-xs text-[#94A3B8]">Create and manage candidate and proctor accounts.</p>
+            <p className="text-xs text-[#94A3B8]">Manage accounts and approve pending Proctor/Admin requests.</p>
           </div>
           <button
             type="button"
@@ -130,10 +130,12 @@ export default function UsersPage() {
                     <td className="px-4 py-3 font-mono text-[#CBD5E1]">{user.role}</td>
                     <td className="px-4 py-3 font-mono text-[#E2E8F0]">{user.examsCount || 0}</td>
                     <td className="px-4 py-3 text-[#94A3B8]">{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}</td>
-                    <td className="px-4 py-3 text-[#CBD5E1]">{user.isActive ? 'Active' : 'Inactive'}</td>
+                    <td className="px-4 py-3 text-[#CBD5E1]">
+                      {user.approvalStatus === 'PENDING' ? 'Pending approval' : user.isActive ? 'Active' : 'Inactive'}
+                    </td>
                     <td className="px-4 py-3">
                       <button type="button" onClick={() => void toggleActive(user)} className="text-[#6366F1] hover:underline">
-                        {user.isActive ? 'Deactivate' : 'Activate'}
+                        {user.isActive ? 'Deactivate' : user.approvalStatus === 'PENDING' ? 'Approve' : 'Activate'}
                       </button>
                     </td>
                   </tr>

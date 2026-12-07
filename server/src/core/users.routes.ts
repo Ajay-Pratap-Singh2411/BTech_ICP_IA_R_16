@@ -34,7 +34,7 @@ userRoutes.get(
     }
 
     const [users, total] = await Promise.all([
-      User.find(filter).select("_id name email role isActive createdAt").sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+      User.find(filter).select("_id name email role isActive approvalStatus createdAt").sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
       User.countDocuments(filter),
     ]);
     const ids = users.map((user) => user._id);
@@ -81,6 +81,7 @@ userRoutes.post(
       email: user.email,
       role: user.role,
       isActive: user.isActive,
+      approvalStatus: user.approvalStatus,
       examsCount: 0,
     }, 201);
   }),
@@ -100,10 +101,20 @@ userRoutes.patch(
     if (req.params.id === req.user!.id && !parsed.data.isActive) {
       throw new AppError(400, "CANNOT_DEACTIVATE_SELF", "You cannot deactivate your own account");
     }
-    const user = await User.findByIdAndUpdate(req.params.id, { $set: parsed.data }, { new: true })
-      .select("_id name email role isActive")
-      .lean();
+    const user = await User.findById(req.params.id);
     if (!user) throw new AppError(404, "USER_NOT_FOUND", "User not found");
-    ok(res, { ...user, _id: user._id.toString() });
+    if (parsed.data.isActive && user.approvalStatus === "PENDING") {
+      user.approvalStatus = "APPROVED";
+    }
+    user.isActive = parsed.data.isActive;
+    await user.save();
+    ok(res, {
+      _id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isActive: user.isActive,
+      approvalStatus: user.approvalStatus,
+    });
   }),
 );
