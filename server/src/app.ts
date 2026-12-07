@@ -17,7 +17,9 @@ import { reviewRoutes } from "./review/review.routes";
 import { signalRoutes } from "./realtime/signals.routes";
 
 export const app = express();
+const healthRoute = require("./health");
 
+app.use("/health", healthRoute);
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(
