@@ -88,6 +88,10 @@ npm run dev
 
 The seed command creates an admin, proctor, candidate, and assigned demo exam (it will not overwrite existing passwords). The API listens on `http://localhost:5001`. Check its health at `http://localhost:5001/health`; a healthy response reports MongoDB and Redis as connected.
 
+### Recover the demo Admin in production
+
+The manually triggered `Recover demo Admin account` GitHub Actions workflow creates or resets only `admin@demo.com`; it does not change public Admin approval rules. Before running it, add repository Actions secrets named `MONGO_URI` and `ADMIN_PASSWORD`. Use the production MongoDB URI and a new password of 6-72 UTF-8 bytes. The workflow does not print either secret. If Atlas uses an IP access list, temporarily allow the workflow runner (or `0.0.0.0/0`), run the workflow once, then remove the broad rule and delete the temporary secrets.
+
 ### Run the frontend
 
 In a second PowerShell window:
