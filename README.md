@@ -9,9 +9,7 @@
 | TBD | TBD | TBD | Frontend lead (proctor console, drill-down, candidate exam page) |
 
 ## Live Links
-- Frontend: TBD
-- Backend: TBD
-- Demo video: TBD
+https://b-tech-icp-ia-r-16.vercel.app/
 
 ## Tech Stack
 - **Frontend:** React (Vite), TypeScript, Tailwind CSS, Lucide React, React Router, TanStack Query, Socket.IO Client, `@tanstack/react-virtual`, Recharts, Zod
