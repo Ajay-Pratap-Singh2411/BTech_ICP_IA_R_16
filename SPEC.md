@@ -158,8 +158,8 @@ The **Browser Overlay Detection Dashboard** is an exam-integrity monitoring syst
 **Conventions:**
 - Success: `{ success: true, data: ..., message?: string }`
 - Error: `{ success: false, error: { code: string, message: string, details?: [...] } }`
-- Auth: `HttpOnly` cookie (`accessToken`) for browser + `Authorization: Bearer <token>` supported for WebSocket/load-test clients.
-- **Public registration role guard:** `POST /auth/register` always assigns `role: "CANDIDATE"` server-side and rejects or ignores any client-supplied `role` field (`ADMIN` and `PROCTOR` accounts are provisioned only via seed script or Admin action).
+- Auth: the API supports both an `HttpOnly` cookie (`accessToken`) and `Authorization: Bearer <token>`. The SPA stores its bearer token in per-tab `sessionStorage` and omits cookies on API requests so simultaneous accounts in separate tabs do not overwrite each other's identity. Other clients may continue using the cookie.
+- **Public registration approval guard:** `POST /auth/register` accepts `CANDIDATE`, `PROCTOR`, or `ADMIN` (defaulting omitted roles to `CANDIDATE`). Candidate accounts are active immediately. Proctor/Admin requests are created inactive with `approvalStatus: "PENDING"` and receive no auth cookie or token; an existing Admin must activate them before login succeeds. Email remains unique across all roles.
 - **Proctor exam-assignment guard:** All proctor-accessible endpoints (`GET /exams/:id`, `GET /exams/:id/sessions`, `GET /sessions/:id/flags`, `PATCH /flags/:id`, `GET /exams/:id/report`) verify that the authenticated `PROCTOR` is in `exam.proctorIds` (while `ADMIN` has explicit full access).
 
 | Method | Endpoint | Access | Purpose |

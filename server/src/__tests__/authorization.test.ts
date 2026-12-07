@@ -45,31 +45,32 @@ describe("role-based workflows", () => {
       { name: "Other Proctor", email: `other-${suffix}@example.test`, passwordHash, role: "PROCTOR" },
     ]);
 
-    const register = await fetch(`${baseUrl}/api/v1/auth/register`, {
+    const invalidRoleRegistration = await fetch(`${baseUrl}/api/v1/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         name: "Registered Candidate",
-        email: `candidate-${suffix}@example.test`,
+        email: `invalid-role-${suffix}@example.test`,
         password,
-        role: "ADMIN",
+        role: "SUPERUSER",
       }),
     });
-    assert.equal(register.status, 400, "public registration must not accept a role");
-    const registerBody = await register.json() as { success: boolean };
-    assert.equal(registerBody.success, false);
+    assert.equal(invalidRoleRegistration.status, 400, "registration only accepts supported roles");
 
     const candidateEmail = `candidate-${suffix}@example.test`;
     const candidateRegistration = await fetch(`${baseUrl}/api/v1/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "Registered Candidate", email: candidateEmail, password }),
+      body: JSON.stringify({ name: "Registered Candidate", email: candidateEmail, password, role: "CANDIDATE" }),
     });
     assert.equal(candidateRegistration.status, 201);
     const candidateAuth = await candidateRegistration.json() as {
-      data: { user: { role: string }; accessToken: string };
+      data: { user: { role: string; isActive: boolean; approvalStatus: string }; accessToken: string; approvalRequired: boolean };
     };
     assert.equal(candidateAuth.data.user.role, "CANDIDATE");
+    assert.equal(candidateAuth.data.user.isActive, true);
+    assert.equal(candidateAuth.data.user.approvalStatus, "NOT_REQUIRED");
+    assert.equal(candidateAuth.data.approvalRequired, false);
     const candidateToken = candidateAuth.data.accessToken;
 
     const wrongRoleLogin = await fetch(`${baseUrl}/api/v1/auth/login`, {
@@ -103,6 +104,59 @@ describe("role-based workflows", () => {
       });
       return { response, body: await response.json() as { data: any } };
     };
+
+    const pendingAccounts: Array<{ email: string; role: "PROCTOR" | "ADMIN"; id: string }> = [];
+    for (const role of ["PROCTOR", "ADMIN"] as const) {
+      const email = `${role.toLowerCase()}-request-${suffix}@example.test`;
+      const registration = await fetch(`${baseUrl}/api/v1/auth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: `Requested ${role}`, email, password, role }),
+      });
+      assert.equal(registration.status, 201);
+      assert.equal(registration.headers.get("set-cookie"), null, "pending accounts must not receive an auth cookie");
+      const registrationBody = await registration.json() as {
+        data: {
+          user: { _id: string; role: string; isActive: boolean; approvalStatus: string };
+          accessToken?: string;
+          approvalRequired: boolean;
+        };
+      };
+      assert.equal(registrationBody.data.user.role, role);
+      assert.equal(registrationBody.data.user.isActive, false);
+      assert.equal(registrationBody.data.user.approvalStatus, "PENDING");
+      assert.equal(registrationBody.data.approvalRequired, true);
+      assert.equal(registrationBody.data.accessToken, undefined);
+      pendingAccounts.push({ email, role, id: registrationBody.data.user._id });
+
+      const pendingLogin = await fetch(`${baseUrl}/api/v1/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password, role }),
+      });
+      assert.equal(pendingLogin.status, 401, "unapproved elevated accounts cannot log in");
+    }
+
+    const duplicateEmailRegistration = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Duplicate Email", email: candidateEmail, password, role: "ADMIN" }),
+    });
+    assert.equal(duplicateEmailRegistration.status, 409, "an email cannot register for multiple roles");
+
+    for (const pendingAccount of pendingAccounts) {
+      const approval = await call(`/users/${pendingAccount.id}`, adminToken, "PATCH", { isActive: true });
+      assert.equal(approval.response.status, 200);
+      assert.equal(approval.body.data.approvalStatus, "APPROVED");
+      assert.equal(approval.body.data.isActive, true);
+
+      const approvedLogin = await fetch(`${baseUrl}/api/v1/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: pendingAccount.email, password, role: pendingAccount.role }),
+      });
+      assert.equal(approvedLogin.status, 200, "approved elevated accounts can log in");
+    }
 
     assert.equal((await call("/users", candidateToken)).response.status, 403);
     const createdProctor = await call("/users", adminToken, "POST", {

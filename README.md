@@ -113,7 +113,7 @@ The backend also supports `npm run lint`.
 
 ### Current implementation status
 
-Authentication and role-based access are enforced in the UI and backend. Public sign-up creates candidates only; admins provision candidate/proctor accounts, create exams and assign users; candidates take assigned exams; assigned proctors monitor sessions, review flags, and view/export reports. Login requires selecting the account's actual role. The dev server does not bypass authentication.
+Authentication and role-based access are enforced in the UI and backend. Public sign-up offers Candidate, Proctor, and Admin roles; Candidate accounts activate immediately, while Proctor/Admin requests remain inactive until an existing admin approves them from Users. Email addresses are unique across roles. Admins can also provision candidate/proctor accounts, create exams, and assign users; candidates take assigned exams; assigned proctors monitor sessions, review flags, and view/export reports. Login requires selecting the account's actual role. The dev server does not bypass authentication.
 
 ## Test Credentials
 Seeded accounts are `admin@demo.com`, `proctor@demo.com`, and `candidate@demo.com`. Use the local `SEED_PASSWORD` value from `server\.env` for each account, then select the matching role on the login screen. Never share or commit that password.

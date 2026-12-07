@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Layout } from '../../components/Layout';
 import { SeverityBadge } from '../../components/StatusBadge';
-import { api, getExportUrl } from '../../lib/api';
+import { api, ApiError, downloadReport } from '../../lib/api';
 import type { FlagVerdict, Severity } from '../../types';
 
 interface ExamReport {
@@ -21,12 +22,23 @@ interface ExamReport {
 
 export default function ReportPage() {
   const { examId } = useParams<{ examId: string }>();
+  const [exportError, setExportError] = useState('');
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['exam-report', examId],
     queryFn: () => api.get<ExamReport>(`/exams/${examId}/report`),
     enabled: Boolean(examId),
   });
+
+  const handleExport = async (format: 'csv' | 'pdf') => {
+    if (!examId) return;
+    setExportError('');
+    try {
+      await downloadReport(examId, format);
+    } catch (error) {
+      setExportError(error instanceof ApiError ? error.message : 'Unable to export report');
+    }
+  };
 
   const maxCount = Math.max(...(data?.flagsByType.map((f) => f.count) || [1]), 1);
 
@@ -40,21 +52,25 @@ export default function ReportPage() {
 
           {examId && (
             <div className="flex items-center gap-2">
-              <a
-                href={getExportUrl(examId, 'csv')}
+              <button
+                type="button"
+                onClick={() => void handleExport('csv')}
                 className="px-3 py-1.5 rounded-md border border-[#334155] text-xs font-medium text-[#E2E8F0] hover:bg-[#1E293B]"
               >
                 Export CSV
-              </a>
-              <a
-                href={getExportUrl(examId, 'pdf')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExport('pdf')}
                 className="px-3 py-1.5 rounded-md bg-[#6366F1] text-white text-xs font-medium hover:bg-[#5558E3]"
               >
                 Export PDF
-              </a>
+              </button>
             </div>
           )}
         </div>
+
+        {exportError && <p role="alert" className="text-xs text-[#EF4444]">{exportError}</p>}
 
         {isLoading && <div className="h-48 rounded-lg bg-[#161F33] border border-[#273249] animate-pulse" />}
 

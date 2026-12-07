@@ -129,9 +129,9 @@ export default function LoginPage() {
 
         <p className="text-[11px] text-[#94A3B8]">
           <Link to="/register" className="hover:underline">
-            New candidate? Register
+            New here? Register
           </Link>
-          <span className="block mt-1 text-[10px]">Registration creates candidate accounts only; elevated roles require authorized setup.</span>
+          <span className="block mt-1 text-[10px]">Proctor and Admin requests require approval before sign-in.</span>
         </p>
       </div>
     </div>

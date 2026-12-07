@@ -11,6 +11,7 @@ export interface User {
   email: string;
   role: UserRole;
   isActive: boolean;
+  approvalStatus?: 'NOT_REQUIRED' | 'PENDING' | 'APPROVED';
   examsCount?: number;
   createdAt?: string;
 }
